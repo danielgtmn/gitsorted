@@ -6,10 +6,13 @@ import { cacheLife, cacheTag } from "next/cache";
 /**
  * Anonymous, aggregate usage stats shown on the landing page.
  *
- * Stored in MongoDB (`MONGODB_URL`). Only totals are kept – no repo names,
- * tokens or user data. Distinct accounts are counted via an HMAC of the
- * GitHub user id, keyed with BETTER_AUTH_SECRET, so the id cannot be
- * recovered. Without MONGODB_URL, stats are disabled and recording is a no-op.
+ * Stored in MongoDB. The connection string is read from
+ * `MONGODB_URL_MONGODB_URI` (as injected by a database integration with the
+ * `MONGODB_URL` prefix) and falls back to `MONGODB_URL`. Only totals are kept –
+ * no repo names, tokens or user data. Distinct accounts are counted via an
+ * HMAC of the GitHub user id, keyed with BETTER_AUTH_SECRET, so the id cannot
+ * be recovered. Without a connection string, stats are disabled and recording
+ * is a no-op.
  */
 
 export const STATS_TAG = "stats";
@@ -33,13 +36,24 @@ const globalForMongo = globalThis as unknown as {
   gitsortedMongo?: Promise<MongoClient>;
 };
 
+/** First non-empty connection string, or undefined if stats are off. */
+export function mongoUrl(): string | undefined {
+  return (
+    process.env.MONGODB_URL_MONGODB_URI?.trim() ||
+    process.env.MONGODB_URL?.trim() ||
+    undefined
+  );
+}
+
 export function statsEnabled(): boolean {
-  return Boolean(process.env.MONGODB_URL);
+  return Boolean(mongoUrl());
 }
 
 async function db(): Promise<Db> {
-  const url = process.env.MONGODB_URL;
-  if (!url) throw new Error("MONGODB_URL is not set");
+  const url = mongoUrl();
+  if (!url) {
+    throw new Error("Neither MONGODB_URL_MONGODB_URI nor MONGODB_URL is set");
+  }
   globalForMongo.gitsortedMongo ??= new MongoClient(url, {
     serverSelectionTimeoutMS: 3000,
   })

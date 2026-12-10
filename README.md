@@ -31,7 +31,7 @@ gitsorted runs in one of two modes:
 
 |                    | Without database (default) | With stats                        |
 | ------------------ | -------------------------- | --------------------------------- |
-| Enabled by         | no `MONGODB_URL`           | `MONGODB_URL` set                 |
+| Enabled by         | no Mongo connection string | connection string set (see below) |
 | Stored server-side | **nothing**                | anonymous totals only (see below) |
 | Landing page       | no stats                   | "cleaned up so far" totals        |
 
@@ -43,7 +43,7 @@ only in encrypted, HTTP-only cookies in your browser
 ([Better Auth](https://better-auth.com) stateless mode). Repository data is
 fetched from the GitHub API on demand and never stored.
 
-The only thing persisted (if `MONGODB_URL` is set) are **anonymous totals** for
+The only thing persisted (if a Mongo connection string is set) are **anonymous totals** for
 the landing page: number of repos deleted and archived, and the summed size of
 deleted repos. To count distinct accounts, an HMAC-SHA256 of the GitHub user id
 (keyed with `BETTER_AUTH_SECRET`) is stored – no ids, names, repo names or
@@ -68,7 +68,7 @@ repositories, archive and delete them. You can revoke access any time under
    | `BETTER_AUTH_URL`                                               | public base URL, e.g. `https://gitsorted.example.com`                                                            |
    | `GITHUB_CLIENT_ID`                                              | from the OAuth App                                                                                               |
    | `GITHUB_CLIENT_SECRET`                                          | from the OAuth App                                                                                               |
-   | `MONGODB_URL`                                                   | _optional_ – enables anonymous landing-page stats                                                                |
+   | `MONGODB_URL_MONGODB_URI` / `MONGODB_URL`                       | _optional_ – enables anonymous landing-page stats; the first one wins, `MONGODB_URL` is the fallback             |
    | `LEGAL_NAME`, `LEGAL_ADDRESS`, `LEGAL_EMAIL`                    | _optional_ – enable `/impressum` and `/datenschutz` with your operator details (address lines separated by `\|`) |
    | `LEGAL_PHONE`, `LEGAL_NOTE`, `LEGAL_HOSTING`, `LEGAL_AUTHORITY` | _optional_ – phone, extra imprint line, hosting provider, data protection authority                              |
 
