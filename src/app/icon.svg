@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>gitsorted</title>
+  <style>
+    .bg { fill: #18181b; }
+    .fg { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #ffffff; }
+      .fg { fill: #18181b; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="7"/>
+  <rect class="fg" x="7" y="8" width="18" height="4" rx="2"/>
+  <rect class="fg" x="7" y="14" width="13" height="4" rx="2"/>
+  <rect class="fg" x="7" y="20" width="8" height="4" rx="2"/>
+</svg>
