@@ -1,4 +1,10 @@
 import "server-only";
+import {
+  type Branch,
+  type BranchRef,
+  type RefNode,
+  toBranch,
+} from "./branches";
 import type {
   DeployKey,
   Integration,
@@ -7,6 +13,7 @@ import type {
   Webhook,
 } from "./integrations";
 import type { Repo } from "./repo";
+import type { StorageItem, StorageRef } from "./storage";
 
 const API = "https://api.github.com";
 
@@ -29,7 +36,7 @@ type GitHubRepo = {
   created_at: string;
   updated_at: string;
   pushed_at: string | null;
-  permissions?: { admin?: boolean };
+  permissions?: { admin?: boolean; push?: boolean };
 };
 
 export class GitHubError extends Error {
@@ -108,6 +115,7 @@ function toRepo(r: GitHubRepo, login: string): Repo {
     pushedAt: r.pushed_at,
     isOrg: r.owner.login.toLowerCase() !== login.toLowerCase(),
     canAdmin: r.permissions?.admin ?? false,
+    canPush: r.permissions?.push ?? false,
   };
 }
 
@@ -300,4 +308,177 @@ export async function listOrgApps(token: string): Promise<OrgAppsResult> {
     (a, b) => a.org.localeCompare(b.org) || a.name.localeCompare(b.name),
   );
   return { needsSignIn: false, apps, failedOrgs: failedOrgs.sort() };
+}
+
+async function graphql<T>(
+  token: string,
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<T> {
+  const res = await gh(token, "/graphql", {
+    method: "POST",
+    body: JSON.stringify({ query, variables }),
+    headers: { "Content-Type": "application/json" },
+  });
+  const body = (await res.json()) as {
+    data?: T;
+    errors?: { message: string }[];
+  };
+  // Partial answers are rejected too: a missing PR could make a branch look safe.
+  if (body.errors?.length || !body.data) {
+    throw new GitHubError(body.errors?.[0]?.message ?? "Keine Antwort", 502);
+  }
+  return body.data;
+}
+
+const BRANCHES_QUERY = `query($owner: String!, $name: String!, $base: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    defaultBranchRef { name }
+    refs(refPrefix: "refs/heads/", first: 50, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        name
+        branchProtectionRule { id }
+        target { oid ... on Commit { committedDate } }
+        compare(headRef: $base) { behindBy }
+        associatedPullRequests(states: [OPEN, MERGED], first: 10, orderBy: { field: CREATED_AT, direction: DESC }) {
+          nodes { state headRefOid baseRefName }
+        }
+      }
+    }
+  }
+}`;
+
+type BranchesAnswer = {
+  repository: {
+    defaultBranchRef: { name: string } | null;
+    refs: {
+      pageInfo: { hasNextPage: boolean; endCursor: string | null };
+      nodes: RefNode[];
+    } | null;
+  } | null;
+};
+
+type GitHubPull = {
+  base: { ref: string };
+  head: { ref: string; repo: { full_name: string } | null };
+};
+
+/** Branches of a repo that may be deleted (see `toBranch` for what is left out). */
+export async function listBranches(
+  token: string,
+  fullName: string,
+  defaultBranch: string,
+): Promise<Branch[]> {
+  const [owner, name] = fullName.split("/");
+  const refs: RefNode[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 40; page++) {
+    const { repository }: BranchesAnswer = await graphql<BranchesAnswer>(
+      token,
+      BRANCHES_QUERY,
+      { owner, name, base: defaultBranch, after },
+    );
+    if (!repository?.refs || !repository.defaultBranchRef) return [];
+    // Renamed since the page was loaded: comparisons would be meaningless.
+    if (repository.defaultBranchRef.name !== defaultBranch) {
+      throw new GitHubError("Hauptbranch hat sich geändert", 409);
+    }
+    refs.push(...repository.refs.nodes);
+    if (!repository.refs.pageInfo.hasNextPage) break;
+    after = repository.refs.pageInfo.endCursor;
+  }
+  // Nothing but the default branch: no need to look at pull requests.
+  if (refs.every((r) => r.name === defaultBranch)) return [];
+
+  const used = new Set<string>();
+  for (const pr of await listAll<GitHubPull>(
+    token,
+    `/repos/${fullName}/pulls`,
+  )) {
+    used.add(pr.base.ref);
+    if (pr.head.repo?.full_name === fullName) used.add(pr.head.ref);
+  }
+  return refs.flatMap((r) => toBranch(fullName, r, defaultBranch, used) ?? []);
+}
+
+/** Deletes a branch only if it still points to the commit the user saw. */
+export async function deleteBranch(
+  token: string,
+  { repo, name, sha }: BranchRef,
+) {
+  const path = `heads/${name.split("/").map(encodeURIComponent).join("/")}`;
+  const res = await gh(token, `/repos/${repo}/git/ref/${path}`);
+  const ref = (await res.json()) as { object?: { sha: string } };
+  if (ref.object?.sha !== sha) {
+    throw new GitHubError(
+      "Inzwischen geändert – lade die Liste neu und prüf den Branch noch einmal.",
+      409,
+    );
+  }
+  await gh(token, `/repos/${repo}/git/refs/${path}`, { method: "DELETE" });
+}
+
+type GitHubArtifact = {
+  id: number;
+  size_in_bytes: number;
+  expired: boolean;
+  created_at: string;
+};
+
+type GitHubCache = {
+  id: number;
+  size_in_bytes: number;
+  last_accessed_at: string;
+};
+
+/** Files GitHub Actions keeps for a repo; expired ones take no space. */
+export async function listStorage(
+  token: string,
+  repo: string,
+): Promise<StorageItem[]> {
+  const [artifacts, caches] = await Promise.all([
+    listAll<GitHubArtifact>(
+      token,
+      `/repos/${repo}/actions/artifacts`,
+      (body) => (body as { artifacts: GitHubArtifact[] }).artifacts,
+    ),
+    listAll<GitHubCache>(
+      token,
+      `/repos/${repo}/actions/caches`,
+      (body) => (body as { actions_caches: GitHubCache[] }).actions_caches,
+    ),
+  ]);
+  return [
+    ...artifacts
+      .filter((a) => !a.expired)
+      .map(
+        (a): StorageItem => ({
+          kind: "artifact",
+          repo,
+          id: a.id,
+          bytes: a.size_in_bytes,
+          date: a.created_at,
+        }),
+      ),
+    ...caches.map(
+      (c): StorageItem => ({
+        kind: "cache",
+        repo,
+        id: c.id,
+        bytes: c.size_in_bytes,
+        date: c.last_accessed_at,
+      }),
+    ),
+  ];
+}
+
+export async function deleteStorageItem(
+  token: string,
+  { kind, repo, id }: StorageRef,
+) {
+  const segment = kind === "artifact" ? "artifacts" : "caches";
+  await gh(token, `/repos/${repo}/actions/${segment}/${id}`, {
+    method: "DELETE",
+  });
 }

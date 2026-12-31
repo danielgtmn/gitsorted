@@ -20,6 +20,13 @@ duplicates and forgotten repos, and archive or delete them in bulk.
 - **Cleanup candidates** – empty repos, nearly empty repos (README only),
   repos uploaded once and never touched again, untouched forks, and repos
   inactive for more than two years.
+- **Branches** – finds branches across all repos you can write to that are
+  already merged (including squash merges) or untouched for six months, and
+  deletes them in bulk. Default and protected branches and those used by open
+  pull requests are never offered; a branch that changed since is not deleted.
+- **Actions storage** – shows how much space artifacts and caches of GitHub
+  Actions take per repo and clears them, optionally only what is older than
+  30 days.
 - **Integrations** – lists webhooks and deploy keys of every repo you
   administer, flags inactive, failing or long unused ones and deletes them in
   bulk. Also shows the GitHub Apps installed in organisations you own, with a
@@ -116,6 +123,8 @@ src/app/            Next.js App Router – page, server actions, auth route
 src/components/     UI (repo table, cleanup view, dialogs, chart)
 src/lib/auth.ts     Better Auth config (stateless, GitHub provider)
 src/lib/github.ts   GitHub REST client (server-only)
+src/lib/branches.ts  which branches may be deleted, merged/stale detection (+ tests)
+src/lib/storage.ts  grouping of GitHub Actions files (+ tests)
 src/lib/integrations.ts  webhook, deploy key & app types, issue detection (+ tests)
 src/lib/cleanup.ts  duplicate & cleanup-candidate detection (+ tests)
 src/lib/stats.ts    anonymous totals in MongoDB (optional)

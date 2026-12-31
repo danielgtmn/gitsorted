@@ -2,13 +2,23 @@
 
 import { updateTag } from "next/cache";
 import {
+  BRANCH_CHUNK,
+  type Branch,
+  type BranchRef,
+  branchKey,
+} from "@/lib/branches";
+import {
+  deleteBranch,
   deleteRepo,
   deleteRepoIntegration,
+  deleteStorageItem,
   GitHubError,
   getRepoSizeKb,
   getViewer,
+  listBranches,
   listOrgApps,
   listRepoIntegrations,
+  listStorage,
   setArchived,
 } from "@/lib/github";
 import {
@@ -20,6 +30,12 @@ import {
 } from "@/lib/integrations";
 import { getGitHubToken } from "@/lib/session";
 import { recordCleanup, STATS_TAG, statsEnabled } from "@/lib/stats";
+import {
+  STORAGE_CHUNK,
+  type StorageItem,
+  type StorageRef,
+  storageKey,
+} from "@/lib/storage";
 
 export type RepoActionResult = {
   fullName: string;
@@ -179,4 +195,129 @@ function describeIntegration(e: unknown): string {
     if (e.status === 404) return "Nicht gefunden – vielleicht schon gelöscht.";
   }
   return describe(e);
+}
+
+export async function loadBranches(
+  repos: { fullName: string; defaultBranch: string }[],
+): Promise<{ items: Branch[]; failedRepos: string[] }> {
+  const token = await requireToken();
+  return loadForEach(repos.slice(0, BRANCH_CHUNK), (r) =>
+    listBranches(token, r.fullName, r.defaultBranch),
+  );
+}
+
+export async function loadStorage(
+  repos: { fullName: string }[],
+): Promise<{ items: StorageItem[]; failedRepos: string[] }> {
+  const token = await requireToken();
+  return loadForEach(repos.slice(0, STORAGE_CHUNK), (r) =>
+    listStorage(token, r.fullName),
+  );
+}
+
+async function loadForEach<R extends { fullName: string }, T>(
+  repos: R[],
+  load: (repo: R) => Promise<T[]>,
+): Promise<{ items: T[]; failedRepos: string[] }> {
+  const valid = repos.filter((r) => FULL_NAME.test(r.fullName));
+  const settled = await Promise.allSettled(valid.map(load));
+  const items: T[] = [];
+  const failedRepos: string[] = [];
+  settled.forEach((s, i) => {
+    if (s.status === "fulfilled") items.push(...s.value);
+    else failedRepos.push(valid[i].fullName);
+  });
+  return { items, failedRepos };
+}
+
+export type ItemActionResult = {
+  key: string;
+  ok: boolean;
+  error?: string;
+  /** Further requests would fail too, so the client should stop. */
+  abort?: boolean;
+};
+
+/** GitHub allows about 180 deletes per minute before it blocks the account. */
+const MIN_DELETE_MS = 350;
+
+async function deleteForEach<T extends { repo: string }>(
+  items: T[],
+  keyOf: (item: T) => string,
+  isValid: (item: T) => boolean,
+  op: (item: T) => Promise<void>,
+): Promise<ItemActionResult[]> {
+  const results: ItemActionResult[] = [];
+  let blocked: string | null = null;
+  for (const item of items) {
+    const key = keyOf(item);
+    if (blocked) {
+      results.push({ key, ok: false, error: blocked, abort: true });
+      continue;
+    }
+    if (!FULL_NAME.test(item.repo) || !isValid(item)) {
+      results.push({ key, ok: false, error: "Ungültiger Eintrag" });
+      continue;
+    }
+    const start = Date.now();
+    try {
+      await op(item);
+      results.push({ key, ok: true });
+    } catch (e) {
+      blocked = blockedReason(e);
+      results.push({
+        key,
+        ok: false,
+        error: blocked ?? describeItem(e),
+        abort: blocked !== null,
+      });
+    }
+    const wait = MIN_DELETE_MS - (Date.now() - start);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  }
+  return results;
+}
+
+function blockedReason(e: unknown): string | null {
+  if (!(e instanceof GitHubError)) return null;
+  if (e.status === 401) return "Anmeldung abgelaufen. Melde dich neu an.";
+  if (e.status === 429 || (e.status === 403 && /rate limit/i.test(e.message)))
+    return "GitHub nimmt gerade keine weiteren Löschungen an. Versuch es in ein paar Minuten noch einmal.";
+  return null;
+}
+
+function describeItem(e: unknown): string {
+  if (e instanceof GitHubError) {
+    if (e.status === 403) return "Keine Berechtigung in diesem Repo.";
+    if (e.status === 404) return "Nicht gefunden – vielleicht schon gelöscht.";
+    if (e.status === 422)
+      return "GitHub lässt das nicht zu, vermutlich ist der Branch geschützt.";
+  }
+  return describe(e);
+}
+
+export async function deleteBranches(
+  refs: BranchRef[],
+): Promise<ItemActionResult[]> {
+  const token = await requireToken();
+  return deleteForEach(
+    refs,
+    branchKey,
+    // Git forbids these names; in a URL they would point somewhere else.
+    ({ name }) => name !== "" && !/(^|\/)\.{0,2}(\/|$)/.test(name),
+    (ref) => deleteBranch(token, ref),
+  );
+}
+
+export async function deleteStorage(
+  refs: StorageRef[],
+): Promise<ItemActionResult[]> {
+  const token = await requireToken();
+  return deleteForEach(
+    refs,
+    storageKey,
+    ({ kind, id }) =>
+      (kind === "artifact" || kind === "cache") && Number.isSafeInteger(id),
+    (ref) => deleteStorageItem(token, ref),
+  );
 }

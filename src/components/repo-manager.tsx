@@ -10,10 +10,12 @@ import {
 import { isEmptyish, lastActivity } from "@/lib/cleanup";
 import type { Repo } from "@/lib/repo";
 import { ActivityChart } from "./activity-chart";
+import { BranchesView } from "./branches-view";
 import { CleanupView } from "./cleanup-view";
 import { ConfirmDialog } from "./confirm-dialog";
 import { IntegrationsView } from "./integrations-view";
 import { RepoTable, type SortDir, type SortKey } from "./repo-table";
+import { StorageView } from "./storage-view";
 
 export type Filter =
   | "all"
@@ -36,11 +38,13 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "empty", label: "Leer & fast leer" },
 ];
 
+type Tab = "all" | "cleanup" | "branches" | "storage" | "integrations";
+
 type Pending = { kind: "delete" | "archive" | "unarchive"; repos: Repo[] };
 
 export function RepoManager({ repos: initial }: { repos: Repo[] }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"all" | "cleanup" | "integrations">("all");
+  const [tab, setTab] = useState<Tab>("all");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [year, setYear] = useState<number | null>(null);
@@ -152,6 +156,8 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
     });
   }
 
+  // The other tabs have their own selection and messages.
+  const isRepoTab = tab === "all" || tab === "cleanup";
   const archivedCount = repos.filter((r) => r.archived).length;
   const forkCount = repos.filter((r) => r.fork).length;
 
@@ -173,12 +179,21 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
         />
       </section>
 
-      <nav className="flex gap-1 border-b border-zinc-200 dark:border-zinc-800">
+      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-200 dark:border-zinc-800">
         <TabButton active={tab === "all"} onClick={() => setTab("all")}>
           Alle Repos
         </TabButton>
         <TabButton active={tab === "cleanup"} onClick={() => setTab("cleanup")}>
           Duplikate &amp; Aufräumen
+        </TabButton>
+        <TabButton
+          active={tab === "branches"}
+          onClick={() => setTab("branches")}
+        >
+          Branches
+        </TabButton>
+        <TabButton active={tab === "storage"} onClick={() => setTab("storage")}>
+          Speicher
         </TabButton>
         <TabButton
           active={tab === "integrations"}
@@ -188,7 +203,7 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
         </TabButton>
       </nav>
 
-      {results && tab !== "integrations" && (
+      {results && isRepoTab && (
         <ResultBanner results={results} onClose={() => setResults(null)} />
       )}
 
@@ -248,12 +263,18 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
       {tab === "cleanup" && (
         <CleanupView repos={repos} selected={selected} onToggle={toggle} />
       )}
-      {/* Stays mounted so loaded integrations survive switching tabs. */}
+      {/* These stay mounted so loaded lists survive switching tabs. */}
+      <div hidden={tab !== "branches"}>
+        <BranchesView repos={repos} />
+      </div>
+      <div hidden={tab !== "storage"}>
+        <StorageView repos={repos} />
+      </div>
       <div hidden={tab !== "integrations"}>
         <IntegrationsView repos={repos} />
       </div>
 
-      {selectedRepos.length > 0 && tab !== "integrations" && (
+      {selectedRepos.length > 0 && isRepoTab && (
         <div className="fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
           <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-2.5 text-sm shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
             <span className="font-medium">
@@ -363,7 +384,7 @@ function TabButton({
     <button
       type="button"
       onClick={onClick}
-      className={`-mb-px border-b-2 px-3 py-2 text-sm transition ${
+      className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm transition ${
         active
           ? "border-zinc-900 font-medium dark:border-white"
           : "border-transparent text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"

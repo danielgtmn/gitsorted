@@ -17,6 +17,20 @@ const COPY = {
     noun: "Einträge",
     needsWord: true,
   },
+  deleteBranches: {
+    title: "Branches löschen?",
+    body: "Änderungen, die nur in diesen Branches stecken, sind danach weg. Bereits übernommene Änderungen bleiben im Hauptbranch erhalten. In Organisationen betrifft das auch dein Team.",
+    action: "Endgültig löschen",
+    noun: "Branch(es)",
+    needsWord: true,
+  },
+  deleteStorage: {
+    title: "Gespeicherte Dateien löschen?",
+    body: "Build-Dateien lassen sich danach nicht mehr herunterladen. Zwischenspeicher legt GitHub bei Bedarf neu an, der nächste Ablauf dauert dann etwas länger. In Organisationen betrifft das auch dein Team.",
+    action: "Endgültig löschen",
+    noun: "Datei(en)",
+    needsWord: true,
+  },
   archive: {
     title: "Repos archivieren?",
     body: "Archivierte Repos werden schreibgeschützt, bleiben aber erhalten und lassen sich jederzeit wiederherstellen.",
@@ -38,19 +52,28 @@ const CONFIRM_WORD = "löschen";
 export function ConfirmDialog({
   kind,
   items,
+  count = items.length,
   running,
+  progress,
+  onStop,
   onCancel,
   onConfirm,
 }: {
   kind: keyof typeof COPY;
   items: { key: string; label: string }[];
+  /** Number shown to the user if one item stands for several things. */
+  count?: number;
   running: boolean;
+  progress?: string;
+  /** Lets the user end a long run early. */
+  onStop?: () => void;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
+  const [stopping, setStopping] = useState(false);
   const copy = COPY[kind];
   const { needsWord } = copy;
   const canConfirm =
@@ -90,8 +113,8 @@ export function ConfirmDialog({
         {needsWord && (
           <label className="flex flex-col gap-1.5 text-sm">
             <span>
-              Tippe <strong>{CONFIRM_WORD}</strong>, um {items.length}{" "}
-              {copy.noun} zu löschen:
+              Tippe <strong>{CONFIRM_WORD}</strong>, um {count} {copy.noun} zu
+              löschen:
             </span>
             <input
               ref={inputRef}
@@ -104,11 +127,19 @@ export function ConfirmDialog({
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            disabled={running}
-            onClick={onCancel}
+            disabled={running && (!onStop || stopping)}
+            onClick={() => {
+              if (!running) return onCancel();
+              setStopping(true);
+              onStop?.();
+            }}
             className="rounded-lg border border-zinc-200 px-4 py-2 text-sm hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-800 dark:hover:bg-zinc-900"
           >
-            Abbrechen
+            {running && onStop
+              ? stopping
+                ? "Hält an…"
+                : "Anhalten"
+              : "Abbrechen"}
           </button>
           <button
             type="submit"
@@ -119,7 +150,7 @@ export function ConfirmDialog({
                 : "bg-zinc-900 hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
             }`}
           >
-            {running ? "Läuft…" : copy.action}
+            {running ? (progress ?? "Läuft…") : copy.action}
           </button>
         </div>
       </form>

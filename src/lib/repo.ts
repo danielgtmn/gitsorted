@@ -22,4 +22,6 @@ export type Repo = {
   isOrg: boolean;
   /** Admin rights, required to see webhooks and deploy keys. */
   canAdmin: boolean;
+  /** Write access, required to delete branches and stored files. */
+  canPush: boolean;
 };

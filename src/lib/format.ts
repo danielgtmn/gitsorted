@@ -33,3 +33,8 @@ export function formatSize(kb: number): string {
   if (kb < 1024 * 1024) return `${(kb / 1024).toFixed(1)} MB`;
   return `${(kb / 1024 / 1024).toFixed(1)} GB`;
 }
+
+export function formatBytes(bytes: number): string {
+  if (bytes === 0) return "0 KB";
+  return formatSize(Math.max(1, Math.round(bytes / 1024)));
+}
