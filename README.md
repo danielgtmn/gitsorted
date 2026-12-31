@@ -20,6 +20,11 @@ duplicates and forgotten repos, and archive or delete them in bulk.
 - **Cleanup candidates** – empty repos, nearly empty repos (README only),
   repos uploaded once and never touched again, untouched forks, and repos
   inactive for more than two years.
+- **Integrations** – lists webhooks and deploy keys of every repo you
+  administer, flags inactive, failing or long unused ones and deletes them in
+  bulk. Also shows the GitHub Apps installed in organisations you own, with a
+  link to uninstall them on GitHub (GitHub has no API for doing that on a
+  user's behalf, nor for listing personal installations via an OAuth App).
 - **Public stats** – the landing page shows anonymous totals: repos deleted,
   storage freed, repos archived and accounts cleaned up (optional, needs MongoDB).
 - **Bulk actions** – archive, unarchive or delete many repos at once. Deleting
@@ -50,7 +55,8 @@ deleted repos. To count distinct accounts, an HMAC-SHA256 of the GitHub user id
 tokens. See [`src/lib/stats.ts`](src/lib/stats.ts).
 
 The app requests the `repo` and `delete_repo` scopes – needed to list private
-repositories, archive and delete them. You can revoke access any time under
+repositories, archive and delete them, and to manage their webhooks and deploy
+keys – plus `read:org` to list the apps installed in your organisations. You can revoke access any time under
 [GitHub → Settings → Applications](https://github.com/settings/applications).
 
 ## Self-hosting
@@ -110,6 +116,7 @@ src/app/            Next.js App Router – page, server actions, auth route
 src/components/     UI (repo table, cleanup view, dialogs, chart)
 src/lib/auth.ts     Better Auth config (stateless, GitHub provider)
 src/lib/github.ts   GitHub REST client (server-only)
+src/lib/integrations.ts  webhook, deploy key & app types, issue detection (+ tests)
 src/lib/cleanup.ts  duplicate & cleanup-candidate detection (+ tests)
 src/lib/stats.ts    anonymous totals in MongoDB (optional)
 src/lib/legal.ts    operator details for imprint & privacy policy (from env)

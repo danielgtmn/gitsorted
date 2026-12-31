@@ -12,6 +12,7 @@ import type { Repo } from "@/lib/repo";
 import { ActivityChart } from "./activity-chart";
 import { CleanupView } from "./cleanup-view";
 import { ConfirmDialog } from "./confirm-dialog";
+import { IntegrationsView } from "./integrations-view";
 import { RepoTable, type SortDir, type SortKey } from "./repo-table";
 
 export type Filter =
@@ -39,7 +40,7 @@ type Pending = { kind: "delete" | "archive" | "unarchive"; repos: Repo[] };
 
 export function RepoManager({ repos: initial }: { repos: Repo[] }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"all" | "cleanup">("all");
+  const [tab, setTab] = useState<"all" | "cleanup" | "integrations">("all");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [year, setYear] = useState<number | null>(null);
@@ -179,13 +180,19 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
         <TabButton active={tab === "cleanup"} onClick={() => setTab("cleanup")}>
           Duplikate &amp; Aufräumen
         </TabButton>
+        <TabButton
+          active={tab === "integrations"}
+          onClick={() => setTab("integrations")}
+        >
+          Integrationen
+        </TabButton>
       </nav>
 
-      {results && (
+      {results && tab !== "integrations" && (
         <ResultBanner results={results} onClose={() => setResults(null)} />
       )}
 
-      {tab === "all" ? (
+      {tab === "all" && (
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <input
@@ -237,11 +244,16 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
             }}
           />
         </>
-      ) : (
+      )}
+      {tab === "cleanup" && (
         <CleanupView repos={repos} selected={selected} onToggle={toggle} />
       )}
+      {/* Stays mounted so loaded integrations survive switching tabs. */}
+      <div hidden={tab !== "integrations"}>
+        <IntegrationsView repos={repos} />
+      </div>
 
-      {selectedRepos.length > 0 && (
+      {selectedRepos.length > 0 && tab !== "integrations" && (
         <div className="fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
           <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-2.5 text-sm shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
             <span className="font-medium">
@@ -299,7 +311,10 @@ export function RepoManager({ repos: initial }: { repos: Repo[] }) {
       {pending && (
         <ConfirmDialog
           kind={pending.kind}
-          repos={pending.repos}
+          items={pending.repos.map((r) => ({
+            key: r.fullName,
+            label: r.fullName,
+          }))}
           running={isRunning}
           onCancel={() => setPending(null)}
           onConfirm={run}

@@ -1,6 +1,6 @@
 import type { Repo } from "@/lib/repo";
 
-function Badge({
+export function Badge({
   children,
   tone = "zinc",
 }: {

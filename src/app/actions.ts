@@ -3,11 +3,21 @@
 import { updateTag } from "next/cache";
 import {
   deleteRepo,
+  deleteRepoIntegration,
   GitHubError,
   getRepoSizeKb,
   getViewer,
+  listOrgApps,
+  listRepoIntegrations,
   setArchived,
 } from "@/lib/github";
+import {
+  INTEGRATION_CHUNK,
+  type Integration,
+  type IntegrationRef,
+  integrationKey,
+  type OrgAppsResult,
+} from "@/lib/integrations";
 import { getGitHubToken } from "@/lib/session";
 import { recordCleanup, STATS_TAG, statsEnabled } from "@/lib/stats";
 
@@ -99,4 +109,74 @@ export async function archiveRepos(fullNames: string[], archived: boolean) {
   });
   if (archived) await record(token, { archived: okCount });
   return results;
+}
+
+export type RepoIntegrationsResult = {
+  items: Integration[];
+  failedRepos: string[];
+};
+
+/** Webhooks and deploy keys for up to INTEGRATION_CHUNK repos. */
+export async function loadRepoIntegrations(
+  fullNames: string[],
+): Promise<RepoIntegrationsResult> {
+  const token = await requireToken();
+  const names = fullNames
+    .slice(0, INTEGRATION_CHUNK)
+    .filter((n) => FULL_NAME.test(n));
+  const settled = await Promise.allSettled(
+    names.map((name) => listRepoIntegrations(token, name)),
+  );
+  const items: Integration[] = [];
+  const failedRepos: string[] = [];
+  settled.forEach((s, i) => {
+    if (s.status === "fulfilled") items.push(...s.value);
+    else failedRepos.push(names[i]);
+  });
+  return { items, failedRepos };
+}
+
+export async function loadOrgApps(): Promise<OrgAppsResult> {
+  return listOrgApps(await requireToken());
+}
+
+export type IntegrationActionResult = {
+  key: string;
+  ok: boolean;
+  error?: string;
+};
+
+export async function deleteIntegrations(
+  refs: IntegrationRef[],
+): Promise<IntegrationActionResult[]> {
+  const token = await requireToken();
+  const results: IntegrationActionResult[] = [];
+  // Sequential for the same reason as in runForEach.
+  for (const { kind, repo, id } of refs) {
+    const key = integrationKey({ kind, repo, id });
+    const valid =
+      (kind === "webhook" || kind === "deployKey") &&
+      FULL_NAME.test(repo) &&
+      Number.isSafeInteger(id);
+    if (!valid) {
+      results.push({ key, ok: false, error: "Ungültiger Eintrag" });
+      continue;
+    }
+    try {
+      await deleteRepoIntegration(token, { kind, repo, id });
+      results.push({ key, ok: true });
+    } catch (e) {
+      results.push({ key, ok: false, error: describeIntegration(e) });
+    }
+  }
+  return results;
+}
+
+function describeIntegration(e: unknown): string {
+  if (e instanceof GitHubError) {
+    if (e.status === 403)
+      return "Nicht erlaubt – du brauchst Admin-Rechte und das Repo darf nicht archiviert sein.";
+    if (e.status === 404) return "Nicht gefunden – vielleicht schon gelöscht.";
+  }
+  return describe(e);
 }

@@ -87,8 +87,9 @@ async function Privacy() {
           P. Kelly Jr. Street, San Francisco, CA 94107, USA). Nach deiner
           Zustimmung übermittelt GitHub uns deine GitHub-Kennung, deinen Namen,
           deine E-Mail-Adresse, dein Profilbild und einen Zugangsschlüssel mit
-          den Rechten, deine Repositories zu lesen, zu archivieren und zu
-          löschen.
+          den Rechten, deine Repositories samt Webhooks und Deploy Keys zu
+          lesen, zu ändern und zu löschen sowie deine Organisationen und die
+          dort installierten Apps zu lesen.
         </p>
         <p>
           Diese Daten speichern wir ausschließlich verschlüsselt in Cookies in
@@ -119,7 +120,9 @@ async function Privacy() {
         <p>
           Die Liste deiner Repositories (Name, Beschreibung, Daten, Größe usw.)
           wird bei jedem Aufruf über die GitHub-Schnittstelle abgefragt, nur zur
-          Anzeige verarbeitet und nicht gespeichert. Archivieren und Löschen
+          Anzeige verarbeitet und nicht gespeichert. Dasselbe gilt für Webhooks,
+          Deploy Keys und die Apps deiner Organisationen, die wir erst abfragen,
+          wenn du sie im Bereich „Integrationen“ lädst. Archivieren und Löschen
           führen wir ausschließlich auf deine ausdrückliche Anweisung bei GitHub
           aus.
         </p>
@@ -181,7 +184,7 @@ async function Privacy() {
       <section>
         <h2>Stand</h2>
         <p>
-          November 2026. Siehe auch das <Link href="/impressum">Impressum</Link>
+          Dezember 2026. Siehe auch das <Link href="/impressum">Impressum</Link>
           .
         </p>
       </section>
