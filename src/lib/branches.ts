@@ -17,18 +17,68 @@ export const BRANCH_CHUNK = 10;
 export const BRANCH_STALE_AFTER_DAYS = 180;
 const DAY = 86_400_000;
 
-/** Names that usually stay around on purpose, however old or merged. */
-const LONG_LIVED =
-  /^(main|master|trunk|dev|devel|develop|development|next|canary|beta|alpha|stable|stage|staging|test|testing|qa|prod|production|live|gh-pages|pages|docs|website|v?\d+(\.(\d+|x))*|(release|releases|support|maintenance|env)[/-].+)$/i;
+export type KeepGroup =
+  | "release"
+  | "main"
+  | "develop"
+  | "staging"
+  | "production"
+  | "website";
 
-export function isLongLived(name: string): boolean {
-  return LONG_LIVED.test(name);
+/** Names that usually stay around on purpose, however old or merged. */
+export const KEEP_GROUPS: {
+  key: KeepGroup;
+  label: string;
+  examples: string;
+  pattern: RegExp;
+}[] = [
+  {
+    key: "release",
+    label: "Releases & Versionen",
+    examples: "release/1.2, v2, 1.x, support/…",
+    pattern:
+      /^((releases?|support|maintenance|lts)([/_-].+)?|stable|v?\d+(\.(\d+|x))*)$/i,
+  },
+  {
+    key: "main",
+    label: "Weitere Hauptbranches",
+    examples: "main, master, trunk",
+    pattern: /^(main|master|trunk)$/i,
+  },
+  {
+    key: "develop",
+    label: "Entwicklung",
+    examples: "develop, dev, next",
+    pattern: /^(dev|devel|develop|development|next)$/i,
+  },
+  {
+    key: "staging",
+    label: "Test & Vorschau",
+    examples: "staging, qa, beta",
+    pattern: /^(stage|staging|test|testing|qa|uat|preview|canary|beta|alpha)$/i,
+  },
+  {
+    key: "production",
+    label: "Produktion",
+    examples: "production, live, env/…",
+    pattern: /^(prod|production|live|(env|environment)[/_-].+)$/i,
+  },
+  {
+    key: "website",
+    label: "Website & Doku",
+    examples: "gh-pages, docs",
+    pattern: /^(gh-pages|pages|docs|website)$/i,
+  },
+];
+
+/** Group of names worth keeping that a branch belongs to, or null. */
+export function keepGroup(name: string): KeepGroup | null {
+  return KEEP_GROUPS.find((g) => g.pattern.test(name))?.key ?? null;
 }
 
-export type BranchState = "merged" | "stale" | "longLived" | "active";
+export type BranchState = "merged" | "stale" | "active";
 
 export function branchState(b: Branch, now = Date.now()): BranchState {
-  if (isLongLived(b.name)) return "longLived";
   if (b.merged) return "merged";
   if (
     b.committedAt &&

@@ -24,6 +24,8 @@ duplicates and forgotten repos, and archive or delete them in bulk.
   already merged (including squash merges) or untouched for six months, and
   deletes them in bulk. Default and protected branches and those used by open
   pull requests are never offered; a branch that changed since is not deleted.
+  Typical long-lived names (`release/…`, `develop`, `staging`, `gh-pages`…) are
+  hidden by default, with a checklist to include them per group.
 - **Actions storage** – shows how much space artifacts and caches of GitHub
   Actions take per repo and clears them, optionally only what is older than
   30 days.
