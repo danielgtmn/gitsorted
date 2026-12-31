@@ -29,6 +29,7 @@ function repo(name: string, extra: Partial<Repo> = {}): Repo {
     updatedAt: "2026-10-01T00:00:00Z",
     pushedAt: "2026-10-01T00:00:00Z",
     isOrg: false,
+    canAdmin: true,
     ...extra,
   };
 }

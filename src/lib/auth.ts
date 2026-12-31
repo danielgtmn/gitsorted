@@ -14,7 +14,8 @@ export const auth = betterAuth({
       clientId: process.env.GITHUB_CLIENT_ID as string,
       clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
       // `repo`: list private repos + archive; `delete_repo`: delete repos.
-      scope: ["repo", "delete_repo"],
+      // `read:org`: list the GitHub Apps installed in the user's organisations.
+      scope: ["repo", "delete_repo", "read:org"],
     },
   },
   session: {

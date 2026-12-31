@@ -20,4 +20,6 @@ export type Repo = {
   pushedAt: string | null;
   /** Owner login differs from the signed-in user (organisation repo). */
   isOrg: boolean;
+  /** Admin rights, required to see webhooks and deploy keys. */
+  canAdmin: boolean;
 };

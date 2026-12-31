@@ -1,23 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Repo } from "@/lib/repo";
 
 const COPY = {
   delete: {
     title: "Repos endgültig löschen?",
     body: "Gelöschte Repos lassen sich nicht über diese App zurückholen. Code, Issues, Pull Requests und Wiki sind danach weg.",
     action: "Endgültig löschen",
+    noun: "Repo(s)",
+    needsWord: true,
+  },
+  deleteIntegrations: {
+    title: "Webhooks und Deploy Keys löschen?",
+    body: "Dienste, die darüber mit deinen Repos verbunden sind, bekommen danach keine Meldungen mehr oder verlieren den Zugriff. Das lässt sich nicht rückgängig machen.",
+    action: "Endgültig löschen",
+    noun: "Einträge",
+    needsWord: true,
   },
   archive: {
     title: "Repos archivieren?",
     body: "Archivierte Repos werden schreibgeschützt, bleiben aber erhalten und lassen sich jederzeit wiederherstellen.",
     action: "Archivieren",
+    noun: "Repo(s)",
+    needsWord: false,
   },
   unarchive: {
     title: "Archivierung aufheben?",
     body: "Die Repos werden wieder beschreibbar.",
     action: "Wiederherstellen",
+    noun: "Repo(s)",
+    needsWord: false,
   },
 } as const;
 
@@ -25,13 +37,13 @@ const CONFIRM_WORD = "löschen";
 
 export function ConfirmDialog({
   kind,
-  repos,
+  items,
   running,
   onCancel,
   onConfirm,
 }: {
   kind: keyof typeof COPY;
-  repos: Repo[];
+  items: { key: string; label: string }[];
   running: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -40,7 +52,7 @@ export function ConfirmDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const copy = COPY[kind];
-  const needsWord = kind === "delete";
+  const { needsWord } = copy;
   const canConfirm =
     !running && (!needsWord || typed.trim().toLowerCase() === CONFIRM_WORD);
 
@@ -69,17 +81,17 @@ export function ConfirmDialog({
         <h2 className="text-lg font-semibold">{copy.title}</h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">{copy.body}</p>
         <ul className="max-h-48 overflow-auto rounded-lg border border-zinc-200 p-2 font-mono text-xs dark:border-zinc-800">
-          {repos.map((r) => (
-            <li key={r.id} className="py-0.5">
-              {r.fullName}
+          {items.map((item) => (
+            <li key={item.key} className="py-0.5">
+              {item.label}
             </li>
           ))}
         </ul>
         {needsWord && (
           <label className="flex flex-col gap-1.5 text-sm">
             <span>
-              Tippe <strong>{CONFIRM_WORD}</strong>, um {repos.length} Repo(s)
-              zu löschen:
+              Tippe <strong>{CONFIRM_WORD}</strong>, um {items.length}{" "}
+              {copy.noun} zu löschen:
             </span>
             <input
               ref={inputRef}
@@ -102,7 +114,7 @@ export function ConfirmDialog({
             type="submit"
             disabled={!canConfirm}
             className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
-              kind === "delete"
+              needsWord
                 ? "bg-red-600 hover:bg-red-700"
                 : "bg-zinc-900 hover:bg-zinc-700 dark:bg-white dark:text-zinc-900"
             }`}
