@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Branch,
   branchState,
-  isLongLived,
+  keepGroup,
   type RefNode,
   toBranch,
 } from "./branches";
@@ -63,13 +63,24 @@ describe("branchState", () => {
       branchState({ ...branch, committedAt: "2026-01-01T00:00:00Z" }, now),
     ).toBe("stale");
   });
-  it("sets long-lived branches apart even when merged", () => {
-    expect(branchState({ ...branch, name: "develop", merged: true }, now)).toBe(
-      "longLived",
-    );
-    for (const n of ["gh-pages", "release/1.2", "v2", "1.x", "staging"])
-      expect(isLongLived(n)).toBe(true);
-    for (const n of ["feat/develop", "test-login", "fix/v2"])
-      expect(isLongLived(n)).toBe(false);
+});
+
+describe("keepGroup", () => {
+  it("recognises names that usually stay", () => {
+    const cases = {
+      release: ["release/1.2", "release-2024", "releases/v3", "v2", "1.x"],
+      main: ["master"],
+      develop: ["develop", "Dev"],
+      staging: ["staging", "beta"],
+      production: ["production", "env/eu"],
+      website: ["gh-pages"],
+    };
+    for (const [group, names] of Object.entries(cases))
+      for (const n of names) expect(keepGroup(n), n).toBe(group);
+  });
+
+  it("leaves ordinary work branches alone", () => {
+    for (const n of ["feat/release-notes", "test-login", "fix/v2", "released"])
+      expect(keepGroup(n), n).toBeNull();
   });
 });

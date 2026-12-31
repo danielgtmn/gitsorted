@@ -13,6 +13,9 @@ import {
   type BranchState,
   branchKey,
   branchState,
+  KEEP_GROUPS,
+  type KeepGroup,
+  keepGroup,
 } from "@/lib/branches";
 import { formatDate, formatRelative } from "@/lib/format";
 import { chunk } from "@/lib/integrations";
@@ -54,7 +57,6 @@ const STATES: Record<
 > = {
   merged: { label: "Übernommen", tone: "sky" },
   stale: { label: "Lange unbenutzt", tone: "amber" },
-  longLived: { label: "Vermutlich dauerhaft gebraucht" },
   active: null,
 };
 
@@ -68,6 +70,9 @@ export function BranchesView({ repos }: { repos: Repo[] }) {
   );
   const { selected, toggle, clear } = useSelection();
   const [filter, setFilter] = useState<Filter>("merged");
+  const [kept, setKept] = useState<Set<KeepGroup>>(
+    () => new Set(KEEP_GROUPS.map((g) => g.key)),
+  );
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [failures, setFailures] = useState<ItemActionResult[]>([]);
@@ -79,14 +84,20 @@ export function BranchesView({ repos }: { repos: Repo[] }) {
     const repo = byName.get(b.repo);
     return repo && !repo.archived;
   });
-  const visible = current
-    .filter((b) => filter === "all" || branchState(b) === filter)
+  const matches = (b: Branch, f: Filter) => f === "all" || branchState(b) === f;
+  const isKept = (b: Branch) => {
+    const group = keepGroup(b.name);
+    return group !== null && kept.has(group);
+  };
+  const offered = current.filter((b) => !isKept(b));
+  const visible = offered
+    .filter((b) => matches(b, filter))
     .sort(
       (a, b) =>
         Date.parse(a.committedAt ?? "1970") -
         Date.parse(b.committedAt ?? "1970"),
     );
-  const chosen = current.filter((b) => selected.has(branchKey(b)));
+  const chosen = offered.filter((b) => selected.has(branchKey(b)));
   const allSelected =
     visible.length > 0 && visible.every((b) => selected.has(branchKey(b)));
 
@@ -161,11 +172,7 @@ export function BranchesView({ repos }: { repos: Repo[] }) {
             <FilterChips
               options={FILTERS.map((f) => ({
                 ...f,
-                label: `${f.label} (${
-                  f.key === "all"
-                    ? current.length
-                    : current.filter((b) => branchState(b) === f.key).length
-                })`,
+                label: `${f.label} (${offered.filter((b) => matches(b, f.key)).length})`,
               }))}
               value={filter}
               onChange={(f) => {
@@ -175,6 +182,23 @@ export function BranchesView({ repos }: { repos: Repo[] }) {
               }}
             />
             <p className="text-sm text-zinc-500">{HINTS[filter]}</p>
+            <KeepList
+              kept={kept}
+              countOf={(group) =>
+                current.filter(
+                  (b) => matches(b, filter) && keepGroup(b.name) === group,
+                ).length
+              }
+              onChange={(group, on) => {
+                clear();
+                setKept((prev) => {
+                  const next = new Set(prev);
+                  if (on) next.add(group);
+                  else next.delete(group);
+                  return next;
+                });
+              }}
+            />
             {visible.length === 0 ? (
               <EmptyResult loading={status === "loading"} />
             ) : (
@@ -241,6 +265,46 @@ export function BranchesView({ repos }: { repos: Repo[] }) {
   );
 }
 
+/** Checklist of typical long-lived branches that stay out of the list. */
+function KeepList({
+  kept,
+  countOf,
+  onChange,
+}: {
+  kept: Set<KeepGroup>;
+  countOf: (group: KeepGroup) => number;
+  onChange: (group: KeepGroup, on: boolean) => void;
+}) {
+  return (
+    <fieldset className="rounded-xl border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+      <legend className="px-1 font-medium">Diese Branches behalten</legend>
+      <p className="text-zinc-500">
+        Angehakte Gruppen blenden wir aus, damit du sie nicht aus Versehen
+        löschst. Entferne ein Häkchen, um sie in der Liste zu sehen.
+      </p>
+      <div className="mt-3 grid gap-x-4 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        {KEEP_GROUPS.map((g) => (
+          <label key={g.key} className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={kept.has(g.key)}
+              onChange={(e) => onChange(g.key, e.target.checked)}
+            />
+            <span>
+              {g.label}{" "}
+              <span className="tabular-nums text-zinc-500">
+                ({countOf(g.key)})
+              </span>
+              <span className="block text-xs text-zinc-500">{g.examples}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function BranchRow({
   branch: b,
   checked,
@@ -251,6 +315,7 @@ function BranchRow({
   onToggle: (on: boolean) => void;
 }) {
   const state = STATES[branchState(b)];
+  const group = KEEP_GROUPS.find((g) => g.key === keepGroup(b.name));
   const path = b.name.split("/").map(encodeURIComponent).join("/");
   return (
     <tr
@@ -279,6 +344,7 @@ function BranchRow({
             {b.name}
           </a>
           {state && <Badge tone={state.tone}>{state.label}</Badge>}
+          {group && <Badge tone="violet">{group.label}</Badge>}
           {!b.merged && b.ownCommits !== null && (
             <Badge>
               {b.ownCommits === 1
