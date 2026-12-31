@@ -22,6 +22,16 @@ import type { Repo } from "@/lib/repo";
 import { SignInButton } from "./auth-buttons";
 import { Badge } from "./badges";
 import { ConfirmDialog } from "./confirm-dialog";
+import {
+  EmptyResult,
+  FailedRepos,
+  FailureList,
+  FilterChips,
+  ScanHeader,
+  SelectionBar,
+  SuccessNote,
+  useSelection,
+} from "./scan";
 
 type Filter = "all" | "webhook" | "deployKey" | "issue";
 
@@ -63,7 +73,7 @@ export function IntegrationsView({ repos }: { repos: Repo[] }) {
   const [failedRepos, setFailedRepos] = useState<string[]>([]);
   const [orgApps, setOrgApps] = useState<OrgAppsResult | "error" | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const { selected, toggle, clear } = useSelection();
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [failures, setFailures] = useState<IntegrationActionResult[]>([]);
@@ -89,7 +99,7 @@ export function IntegrationsView({ repos }: { repos: Repo[] }) {
     setItems([]);
     setFailedRepos([]);
     setOrgApps(null);
-    setSelected(new Set());
+    clear();
     setFailures([]);
     setDeletedCount(0);
     try {
@@ -108,17 +118,6 @@ export function IntegrationsView({ repos }: { repos: Repo[] }) {
       setProgress((p) => ({ ...p, done: p.done + part.length }));
     }
     setStatus("done");
-  }
-
-  function toggle(keys: string[], on: boolean) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const key of keys) {
-        if (on) next.add(key);
-        else next.delete(key);
-      }
-      return next;
-    });
   }
 
   async function runDelete() {
@@ -152,87 +151,37 @@ export function IntegrationsView({ repos }: { repos: Repo[] }) {
   return (
     <div className="flex flex-col gap-10">
       <section>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold">
-              Webhooks &amp; Deploy Keys
-            </h2>
-            <p className="mt-0.5 max-w-2xl text-sm text-zinc-500">
-              Webhooks melden Änderungen an andere Dienste, Deploy Keys geben
-              Servern Zugriff auf ein einzelnes Repo. Wir prüfen alle Repos, in
-              denen du Admin-Rechte hast.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={load}
-            disabled={status === "loading" || deleting}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-60 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-          >
-            {status === "loading"
-              ? `Prüfe Repos… ${progress.done} von ${progress.total}`
-              : status === "done"
-                ? "Neu laden"
-                : "Integrationen laden"}
-          </button>
-        </div>
+        <ScanHeader
+          title="Webhooks & Deploy Keys"
+          hint="Webhooks melden Änderungen an andere Dienste, Deploy Keys geben Servern Zugriff auf ein einzelnes Repo. Wir prüfen alle Repos, in denen du Admin-Rechte hast."
+          label="Integrationen laden"
+          status={status}
+          progress={progress}
+          disabled={deleting}
+          onLoad={load}
+        />
 
         <div className="mt-4 flex flex-col gap-3">
           {deletedCount > 0 && (
-            <output className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <SuccessNote>
               {deletedCount} {deletedCount === 1 ? "Eintrag" : "Einträge"}{" "}
               gelöscht.
-            </output>
+            </SuccessNote>
           )}
-          {failures.length > 0 && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-            >
-              <ul className="list-disc pl-5">
-                {failures.map((f) => (
-                  <li key={f.key}>
-                    <span className="font-mono">{labelOf(f.key)}</span>:{" "}
-                    {f.error}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {failedRepos.length > 0 && (
-            <details className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-              <summary>
-                {failedRepos.length} Repo(s) konnten nicht geprüft werden.
-              </summary>
-              <p className="mt-2 font-mono text-xs">{failedRepos.join(", ")}</p>
-            </details>
-          )}
+          <FailureList
+            failures={failures.map((f) => ({ ...f, label: labelOf(f.key) }))}
+          />
+          <FailedRepos names={failedRepos} />
 
           {status !== "idle" && (
             <>
-              <div className="flex flex-wrap gap-1.5">
-                {FILTERS.map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    aria-pressed={filter === f.key}
-                    onClick={() => setFilter(f.key)}
-                    className={`rounded-full px-3 py-1 text-xs transition ${
-                      filter === f.key
-                        ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-                        : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
+              <FilterChips
+                options={FILTERS}
+                value={filter}
+                onChange={setFilter}
+              />
               {visible.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
-                  {status === "loading"
-                    ? "Noch nichts gefunden…"
-                    : "Nichts gefunden."}
-                </p>
+                <EmptyResult loading={status === "loading"} />
               ) : (
                 <div className="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
                   <table className="w-full text-sm">
@@ -314,28 +263,12 @@ export function IntegrationsView({ repos }: { repos: Repo[] }) {
       </section>
 
       {selectedItems.length > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">
-          <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white/95 px-4 py-2.5 text-sm shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-            <span className="font-medium">
-              {selectedItems.length} ausgewählt
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelected(new Set())}
-              className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
-            >
-              Auswahl aufheben
-            </button>
-            <button
-              type="button"
-              disabled={status === "loading"}
-              onClick={() => setConfirming(true)}
-              className="rounded-lg bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700 disabled:opacity-50"
-            >
-              Löschen
-            </button>
-          </div>
-        </div>
+        <SelectionBar
+          label={`${selectedItems.length} ausgewählt`}
+          disabled={status === "loading"}
+          onClear={clear}
+          onDelete={() => setConfirming(true)}
+        />
       )}
 
       {confirming && (

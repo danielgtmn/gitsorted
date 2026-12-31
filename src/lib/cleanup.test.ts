@@ -30,6 +30,7 @@ function repo(name: string, extra: Partial<Repo> = {}): Repo {
     pushedAt: "2026-10-01T00:00:00Z",
     isOrg: false,
     canAdmin: true,
+    canPush: true,
     ...extra,
   };
 }
